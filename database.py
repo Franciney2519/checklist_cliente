@@ -218,6 +218,13 @@ def listar_inspecoes(filtros=None):
     return query.execute().data
 
 
+def marcar_assinada(inspecao_id, gestor_nome):
+    client = get_client()
+    client.table("inspecoes").update(
+        {"assinada_por": gestor_nome, "assinada_em": agora_manaus().isoformat()}
+    ).eq("id", inspecao_id).execute()
+
+
 def itens_da_inspecao(inspecao_id):
     client = get_client()
     resultado = (

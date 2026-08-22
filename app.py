@@ -22,6 +22,7 @@ from database import (
     listar_inspecoes,
     listar_status_atual,
     listar_usuarios,
+    marcar_assinada,
     relatorio_completo,
     resetar_senha,
 )
@@ -37,73 +38,171 @@ st.set_page_config(
 )
 init_db()
 
-st.markdown(
-    """
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap');
+ACCENT = "#ec3013"
+ACCENT_PRESSED = "#ae1800"
 
-    html, body, [class*="css"] {
-        font-family: 'Archivo', system-ui, sans-serif !important;
-    }
-    h1, h2, h3, h4, h5, h6 {
-        font-weight: 800 !important;
-        letter-spacing: -0.02em;
-    }
+TOKENS_TEMA = {
+    False: {  # escuro (padrão)
+        "page": "#0e0d0d",
+        "bg": "#201e1d",
+        "surface": "#2d2b2b",
+        "border": "#444141",
+        "text": "#f3f2f2",
+        "muted": "#9b9797",
+        "strongtext": "#d7d3d3",
+    },
+    True: {  # claro
+        "page": "#dedbd8",
+        "bg": "#f3f2f2",
+        "surface": "#eae9e9",
+        "border": "#bab6b6",
+        "text": "#201e1d",
+        "muted": "#605d5d",
+        "strongtext": "#444141",
+    },
+}
 
-    /* Reduz margens laterais em telas pequenas para aproveitar melhor o espaço */
-    .block-container {
-        padding-top: 1.5rem;
-        padding-bottom: 3rem;
-        padding-left: 1rem;
-        padding-right: 1rem;
-        max-width: 720px;
-    }
 
-    /* Cantos retos em tudo (design system Modernist: radius 0) */
-    .stButton > button,
-    .stDownloadButton > button,
-    .stFormSubmitButton > button,
-    .stTextInput input,
-    .stTextArea textarea,
-    .stSelectbox > div > div,
-    div[data-baseweb="select"] > div,
-    .stFileUploader section {
-        border-radius: 0px !important;
-    }
+def aplicar_tema():
+    st.session_state.setdefault("tema_claro", False)
+    t = TOKENS_TEMA[st.session_state["tema_claro"]]
 
-    /* Alvos de toque maiores para dedo em vez de mouse */
-    .stButton > button,
-    .stDownloadButton > button,
-    .stFormSubmitButton > button {
-        min-height: 3rem;
-        font-size: 1rem;
-        font-weight: 800;
-        border-width: 2px;
-    }
+    st.markdown(
+        f"""
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap');
 
-    /* Opções de rádio (Excelente/Bom/Ruim) mais espaçadas para não errar o toque */
-    div[role="radiogroup"] label {
-        padding: 0.35rem 0.6rem;
-        margin-right: 0.4rem;
-    }
+        html, body, [class*="css"] {{
+            font-family: 'Archivo', system-ui, sans-serif !important;
+        }}
+        h1, h2, h3, h4, h5, h6 {{
+            font-weight: 800 !important;
+            letter-spacing: -0.02em;
+            color: {t['text']} !important;
+        }}
 
-    input, textarea, select {
-        font-size: 16px !important; /* evita zoom automático no iOS ao focar campos */
-    }
+        body, .stApp {{
+            background-color: {t['bg']} !important;
+            color: {t['text']} !important;
+        }}
+        [data-testid="stHeader"] {{ background-color: transparent !important; }}
+        [data-testid="stSidebar"] {{
+            background-color: {t['surface']} !important;
+            border-right: 2px solid {t['border']} !important;
+        }}
 
-    /* Evita rolagem horizontal indesejada em telas estreitas */
-    .main .block-container {
-        overflow-x: hidden;
-    }
+        p, span, label, li, div {{ color: {t['text']}; }}
+        [data-testid="stCaptionContainer"], small, .stCaption {{
+            color: {t['muted']} !important;
+        }}
+        hr, [data-testid="stDivider"] {{
+            border-color: {t['border']} !important;
+            background-color: {t['border']} !important;
+        }}
 
-    @media (max-width: 480px) {
-        h1 { font-size: 1.5rem; }
-        h2, .stSubheader { font-size: 1.15rem; }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+        /* Reduz margens laterais em telas pequenas para aproveitar melhor o espaço */
+        .block-container {{
+            padding-top: 1.5rem;
+            padding-bottom: 3rem;
+            padding-left: 1rem;
+            padding-right: 1rem;
+            max-width: 720px;
+        }}
+
+        /* Cantos retos em tudo (design system Modernist: radius 0) */
+        .stButton > button,
+        .stDownloadButton > button,
+        .stFormSubmitButton > button,
+        .stTextInput input,
+        .stTextArea textarea,
+        .stSelectbox > div > div,
+        div[data-baseweb="select"] > div,
+        .stFileUploader section {{
+            border-radius: 0px !important;
+        }}
+
+        .stTextInput input, .stTextArea textarea,
+        div[data-baseweb="select"] > div,
+        .stFileUploader section {{
+            background-color: {t['surface']} !important;
+            color: {t['text']} !important;
+            border: 2px solid {t['border']} !important;
+        }}
+
+        /* Alvos de toque maiores para dedo em vez de mouse; botões secundários usam a superfície */
+        .stButton > button,
+        .stDownloadButton > button,
+        .stFormSubmitButton > button {{
+            min-height: 3rem;
+            font-size: 1rem;
+            font-weight: 800;
+            border-width: 2px;
+            background-color: {t['surface']};
+            color: {t['text']};
+            border-color: {t['border']};
+        }}
+        .stButton > button:active,
+        .stDownloadButton > button:active,
+        .stFormSubmitButton > button:active {{
+            background-color: {t['border']};
+        }}
+
+        /* Botão primário (type="primary") usa o acento vermelho fixo nos dois temas */
+        .stButton > button[kind="primary"],
+        .stFormSubmitButton > button[kind="primary"],
+        .stDownloadButton > button[kind="primary"] {{
+            background-color: {ACCENT} !important;
+            color: {t['bg']} !important;
+            border-color: {ACCENT} !important;
+        }}
+        .stButton > button[kind="primary"]:active,
+        .stFormSubmitButton > button[kind="primary"]:active,
+        .stDownloadButton > button[kind="primary"]:active {{
+            background-color: {ACCENT_PRESSED} !important;
+            border-color: {ACCENT_PRESSED} !important;
+        }}
+
+        /* Barra de progresso do checklist item-a-item */
+        .stProgress > div > div > div {{
+            background-color: {ACCENT} !important;
+        }}
+        .stProgress > div > div {{
+            background-color: {t['surface']} !important;
+        }}
+
+        /* Opções de rádio (Excelente/Bom/Ruim) mais espaçadas para não errar o toque */
+        div[role="radiogroup"] label {{
+            padding: 0.35rem 0.6rem;
+            margin-right: 0.4rem;
+        }}
+
+        input, textarea, select {{
+            font-size: 16px !important; /* evita zoom automático no iOS ao focar campos */
+        }}
+
+        /* Evita rolagem horizontal indesejada em telas estreitas */
+        .main .block-container {{
+            overflow-x: hidden;
+        }}
+
+        @media (max-width: 480px) {{
+            h1 {{ font-size: 1.5rem; }}
+            h2, .stSubheader {{ font-size: 1.15rem; }}
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def botao_alternar_tema(key):
+    rotulo = "☀️ Modo claro" if not st.session_state.get("tema_claro") else "🌙 Modo escuro"
+    if st.button(rotulo, key=key):
+        st.session_state["tema_claro"] = not st.session_state.get("tema_claro", False)
+        st.rerun()
+
+
+aplicar_tema()
 
 PREDIOS = ["Prédio 1", "Prédio 2", "Prédio 3", "Prédio 4"]
 TURNOS = ["1º Turno", "2º Turno", "3º Turno", "Administrativo"]
@@ -149,6 +248,7 @@ def salvar_arquivo(uploaded_file):
 
 
 def tela_login():
+    botao_alternar_tema("tema_toggle_login")
     st.title("🔧 Checklist Digital de Paleteiras")
     st.caption("Faça login para continuar")
     with st.form("login_form"):
@@ -201,6 +301,7 @@ def tela_colaborador():
 
 
 def _tela_colab_home(usuario_logado):
+    botao_alternar_tema("tema_toggle_home")
     st.title("🔧 Checklist de Paleteira")
     st.caption(f"Colaborador: {usuario_logado['nome']} · Matrim · inspeção diária")
 
@@ -471,6 +572,7 @@ def _tela_colab_sucesso():
 
 
 def tela_gestao():
+    botao_alternar_tema("tema_toggle_gestao")
     st.title("📊 Painel de Gestão — Paleteiras")
 
     status_rows = listar_status_atual()
@@ -478,11 +580,29 @@ def tela_gestao():
     if status_rows:
         total_aptas = sum(1 for r in status_rows if r["status_geral"] == "Apto")
         total_manutencao = sum(1 for r in status_rows if r["status_geral"] == "Manutenção")
+        pendentes_assinatura = [
+            r
+            for r in status_rows
+            if r["status_geral"] == "Manutenção" and not r.get("assinada_por")
+        ]
         col_a, col_b, col_c = st.columns(3)
         col_a.metric("Aptas", total_aptas)
         col_b.metric("Manutenção", total_manutencao)
-        col_c.metric("Total de paleteiras", len(status_rows))
+        col_c.metric("A assinar", len(pendentes_assinatura))
         st.divider()
+
+        if pendentes_assinatura:
+            st.subheader("Pendentes de assinatura")
+            for r in pendentes_assinatura:
+                data_fmt = datetime.fromisoformat(r["data_hora"]).strftime("%d/%m/%Y %H:%M")
+                col_info, col_acao = st.columns([3, 1])
+                with col_info:
+                    st.write(f"🔴 **{r['matricula']}** — {r['predio']} / {r['linha']} · {data_fmt}")
+                with col_acao:
+                    if st.button("Assinar", key=f"assinar_{r['id']}", use_container_width=True):
+                        marcar_assinada(r["id"], st.session_state["usuario_logado"]["nome"])
+                        st.rerun()
+            st.divider()
 
     if status_rows:
         st.subheader("Status Atual das Paleteiras")
@@ -537,6 +657,18 @@ def tela_gestao():
             with st.expander(titulo):
                 st.write(f"**Colaborador:** {insp['colaborador']}")
                 st.write(f"**Turno:** {insp['turno']}")
+                if insp["status_geral"] == "Manutenção":
+                    if insp.get("assinada_por"):
+                        assinada_fmt = datetime.fromisoformat(insp["assinada_em"]).strftime(
+                            "%d/%m/%Y %H:%M"
+                        )
+                        st.caption(f"✅ Assinado por {insp['assinada_por']} em {assinada_fmt}")
+                    else:
+                        if st.button(
+                            "Assinar inspeção", key=f"assinar_hist_{insp['id']}"
+                        ):
+                            marcar_assinada(insp["id"], st.session_state["usuario_logado"]["nome"])
+                            st.rerun()
                 if insp.get("foto_geral_path"):
                     caminho_geral = Path(__file__).parent / insp["foto_geral_path"]
                     if caminho_geral.suffix.lower() in [".jpg", ".jpeg", ".png"]:
