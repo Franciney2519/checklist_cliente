@@ -341,7 +341,15 @@ else:
         st.rerun()
 
     if usuario_logado["papel"] == "admin":
-        tela_admin()
+        pagina = st.sidebar.radio(
+            "Navegação", ["📋 Novo Checklist", "📊 Painel de Gestão", "🛡️ Administração"]
+        )
+        if pagina == "📋 Novo Checklist":
+            tela_colaborador()
+        elif pagina == "📊 Painel de Gestão":
+            tela_gestao()
+        else:
+            tela_admin()
     elif usuario_logado["papel"] == "gestor":
         pagina = st.sidebar.radio("Navegação", ["📋 Novo Checklist", "📊 Painel de Gestão"])
         if pagina == "📋 Novo Checklist":
