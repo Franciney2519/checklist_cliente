@@ -1,0 +1,5 @@
+.env
+uploads/
+checklist.db
+streamlit.log
+__pycache__/
