@@ -26,8 +26,57 @@ from database import (
 UPLOAD_DIR = Path(__file__).parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
-st.set_page_config(page_title="Checklist Paleteira", page_icon="🔧", layout="centered")
+st.set_page_config(
+    page_title="Checklist Paleteira",
+    page_icon="🔧",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
 init_db()
+
+st.markdown(
+    """
+    <style>
+    /* Reduz margens laterais em telas pequenas para aproveitar melhor o espaço */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 3rem;
+        padding-left: 1rem;
+        padding-right: 1rem;
+        max-width: 720px;
+    }
+
+    /* Alvos de toque maiores para dedo em vez de mouse */
+    .stButton > button,
+    .stDownloadButton > button,
+    .stFormSubmitButton > button {
+        min-height: 3rem;
+        font-size: 1rem;
+    }
+
+    /* Opções de rádio (Excelente/Bom/Ruim) mais espaçadas para não errar o toque */
+    div[role="radiogroup"] label {
+        padding: 0.35rem 0.6rem;
+        margin-right: 0.4rem;
+    }
+
+    input, textarea, select {
+        font-size: 16px !important; /* evita zoom automático no iOS ao focar campos */
+    }
+
+    /* Evita rolagem horizontal indesejada em telas estreitas */
+    .main .block-container {
+        overflow-x: hidden;
+    }
+
+    @media (max-width: 480px) {
+        h1 { font-size: 1.5rem; }
+        h2, .stSubheader { font-size: 1.15rem; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 PREDIOS = ["Prédio 1", "Prédio 2", "Prédio 3", "Prédio 4"]
 TURNOS = ["1º Turno", "2º Turno", "3º Turno", "Administrativo"]
