@@ -5,6 +5,8 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+import cv2
+import numpy as np
 import streamlit as st
 from openpyxl import Workbook
 
@@ -122,6 +124,19 @@ CAUSAS_COMUNS = [
 TIPOS_MIDIA = ["jpg", "jpeg", "png", "mp4", "mov"]
 
 
+def decodificar_qr(foto):
+    """Recebe uma foto (UploadedFile) e tenta ler um QR Code nela. Retorna o texto ou None."""
+    if foto is None:
+        return None
+    dados = np.frombuffer(foto.getvalue(), np.uint8)
+    imagem = cv2.imdecode(dados, cv2.IMREAD_COLOR)
+    if imagem is None:
+        return None
+    detector = cv2.QRCodeDetector()
+    valor, _, _ = detector.detectAndDecode(imagem)
+    return valor.strip() or None
+
+
 def salvar_arquivo(uploaded_file):
     if uploaded_file is None:
         return None
@@ -190,9 +205,31 @@ def _tela_colab_home(usuario_logado):
     st.caption(f"Colaborador: {usuario_logado['nome']} · Matrim · inspeção diária")
 
     st.subheader("Iniciar inspeção")
-    matricula = st.text_input(
-        "Digitar matrícula da paleteira", placeholder="Ex: 123613", key="home_matricula"
+    metodo = st.radio(
+        "Como identificar a paleteira?",
+        ["📷 Escanear QR Code", "⌨️ Digitar matrícula"],
+        horizontal=True,
+        key="home_metodo_identificacao",
     )
+
+    matricula = ""
+    if metodo == "📷 Escanear QR Code":
+        foto_qr = st.camera_input("Aponte a câmera para o QR Code da paleteira", key="home_qr_foto")
+        if foto_qr is not None:
+            lida = decodificar_qr(foto_qr)
+            if lida:
+                st.success(f"✅ Matrícula lida: {lida}")
+                matricula = lida
+            else:
+                st.warning(
+                    "Não consegui ler o QR Code nessa foto. Tire novamente, com mais luz e "
+                    "foco, ou use a opção de digitar."
+                )
+    else:
+        matricula = st.text_input(
+            "Digitar matrícula da paleteira", placeholder="Ex: 123613", key="home_matricula"
+        )
+
     if st.button(
         "Iniciar inspeção →",
         use_container_width=True,
