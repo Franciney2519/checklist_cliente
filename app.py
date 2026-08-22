@@ -22,7 +22,6 @@ from database import (
     listar_usuarios,
     relatorio_completo,
     resetar_senha,
-    valores_distintos,
 )
 
 UPLOAD_DIR = Path(__file__).parent / "uploads"
@@ -39,6 +38,16 @@ init_db()
 st.markdown(
     """
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Archivo', system-ui, sans-serif !important;
+    }
+    h1, h2, h3, h4, h5, h6 {
+        font-weight: 800 !important;
+        letter-spacing: -0.02em;
+    }
+
     /* Reduz margens laterais em telas pequenas para aproveitar melhor o espaço */
     .block-container {
         padding-top: 1.5rem;
@@ -48,12 +57,26 @@ st.markdown(
         max-width: 720px;
     }
 
+    /* Cantos retos em tudo (design system Modernist: radius 0) */
+    .stButton > button,
+    .stDownloadButton > button,
+    .stFormSubmitButton > button,
+    .stTextInput input,
+    .stTextArea textarea,
+    .stSelectbox > div > div,
+    div[data-baseweb="select"] > div,
+    .stFileUploader section {
+        border-radius: 0px !important;
+    }
+
     /* Alvos de toque maiores para dedo em vez de mouse */
     .stButton > button,
     .stDownloadButton > button,
     .stFormSubmitButton > button {
         min-height: 3rem;
         font-size: 1rem;
+        font-weight: 800;
+        border-width: 2px;
     }
 
     /* Opções de rádio (Excelente/Bom/Ruim) mais espaçadas para não errar o toque */
@@ -82,7 +105,21 @@ st.markdown(
 
 PREDIOS = ["Prédio 1", "Prédio 2", "Prédio 3", "Prédio 4"]
 TURNOS = ["1º Turno", "2º Turno", "3º Turno", "Administrativo"]
-AVALIACOES = ["Excelente", "Bom", "Ruim"]
+
+ITENS_FLAT = [
+    (categoria, item) for categoria, itens in ITENS_CHECKLIST.items() for item in itens
+]
+
+CAUSAS_COMUNS = [
+    "Vazando óleo",
+    "Roda travando",
+    "Folga excessiva",
+    "Trinca",
+    "Não eleva",
+    "Etiqueta ilegível",
+]
+
+TIPOS_MIDIA = ["jpg", "jpeg", "png", "mp4", "mov"]
 
 
 def salvar_arquivo(uploaded_file):
@@ -114,152 +151,302 @@ def tela_login():
             st.rerun()
 
 
+def _limpar_estado_colaborador():
+    prefixos = ("colab_", "desc_txt_", "cam_problema_", "up_problema_", "cam_geral", "up_geral")
+    for chave in list(st.session_state.keys()):
+        if chave.startswith(prefixos):
+            del st.session_state[chave]
+
+
+def _avancar_ou_resumo(idx):
+    if idx + 1 >= len(ITENS_FLAT):
+        st.session_state["colab_tela"] = "resumo"
+    else:
+        st.session_state["colab_idx"] = idx + 1
+        st.session_state["colab_tela"] = "item"
+
+
 def tela_colaborador():
     usuario_logado = st.session_state["usuario_logado"]
-    st.title("🔧 Checklist Digital de Inspeção")
-    st.caption("Paleteira Manual (Matrim)")
+    st.session_state.setdefault("colab_tela", "home")
+    tela = st.session_state["colab_tela"]
 
-    with st.form("dados_gerais", clear_on_submit=False):
-        st.subheader("Identificação")
-        col1, col2 = st.columns(2)
-        with col1:
-            matricula = st.text_input("Matrícula da paleteira *", placeholder="Ex: 123613")
-            predio = st.selectbox("Prédio *", PREDIOS)
-            linha = st.text_input("Linha *", placeholder="Ex: Linha 02")
-        with col2:
-            colaborador = st.text_input("Colaborador responsável *", value=usuario_logado["nome"])
-            turno = st.selectbox("Turno *", TURNOS)
-            st.text_input(
-                "Data/Hora (Manaus/AM)",
-                value=agora_manaus().strftime("%d/%m/%Y %H:%M"),
-                disabled=True,
+    if tela == "home":
+        _tela_colab_home(usuario_logado)
+    elif tela == "equipamento":
+        _tela_colab_equipamento()
+    elif tela == "item":
+        _tela_colab_item()
+    elif tela == "problema":
+        _tela_colab_problema()
+    elif tela == "resumo":
+        _tela_colab_resumo(usuario_logado)
+    else:
+        _tela_colab_sucesso()
+
+
+def _tela_colab_home(usuario_logado):
+    st.title("🔧 Checklist de Paleteira")
+    st.caption(f"Colaborador: {usuario_logado['nome']} · Matrim · inspeção diária")
+
+    st.subheader("Iniciar inspeção")
+    matricula = st.text_input(
+        "Digitar matrícula da paleteira", placeholder="Ex: 123613", key="home_matricula"
+    )
+    if st.button(
+        "Iniciar inspeção →",
+        use_container_width=True,
+        type="primary",
+        disabled=not matricula.strip(),
+    ):
+        st.session_state["colab_matricula"] = matricula.strip()
+        st.session_state["colab_tela"] = "equipamento"
+        st.rerun()
+
+    st.divider()
+    st.subheader("Minhas últimas inspeções")
+    minhas = listar_inspecoes({"colaborador": usuario_logado["nome"], "limite": 5})
+    if not minhas:
+        st.caption("Nenhuma inspeção registrada ainda.")
+    else:
+        for insp in minhas:
+            emoji = "🟢" if insp["status_geral"] == "Apto" else "🔴"
+            data_fmt = datetime.fromisoformat(insp["data_hora"]).strftime("%d/%m %H:%M")
+            st.write(
+                f"{emoji} **{insp['matricula']}** — {insp['predio']} / {insp['linha']} · {data_fmt}"
             )
 
-        st.divider()
-        st.subheader("Itens de Inspeção")
-        st.caption("Para cada item, selecione: Excelente | Bom | Ruim")
 
-        respostas = {}
+def _tela_colab_equipamento():
+    matricula = st.session_state["colab_matricula"]
 
-        for categoria, itens in ITENS_CHECKLIST.items():
-            st.markdown(f"**{categoria}**")
-            for item in itens:
-                chave = f"{categoria}::{item}"
-                respostas[chave] = st.radio(
-                    item, AVALIACOES, index=None, horizontal=True, key=chave
-                )
+    if st.button("← Voltar"):
+        st.session_state["colab_tela"] = "home"
+        st.rerun()
 
-        enviado = st.form_submit_button("Continuar / Enviar", use_container_width=True)
+    st.title(matricula)
+    ultimas = listar_inspecoes({"matricula": matricula, "limite": 5})
 
-    if enviado:
-        st.session_state["dados_gerais"] = {
-            "matricula": matricula,
-            "predio": predio,
-            "linha": linha,
-            "turno": turno,
-            "colaborador": colaborador,
-            "respostas": respostas,
-        }
+    if ultimas and ultimas[0]["status_geral"] == "Manutenção":
+        st.error(
+            "⚠️ Última inspeção desta paleteira foi reprovada. "
+            "Verifique com a manutenção antes de usar."
+        )
 
-    if "dados_gerais" in st.session_state:
-        dados = st.session_state["dados_gerais"]
-        faltando = [
-            campo
-            for campo, valor in [
-                ("Matrícula", dados["matricula"]),
-                ("Linha", dados["linha"]),
-                ("Colaborador", dados["colaborador"]),
-            ]
-            if not valor
-        ]
-        nao_respondidos = [k for k, v in dados["respostas"].items() if v is None]
+    with st.form("form_equipamento"):
+        predio = st.selectbox("Prédio", PREDIOS)
+        linha = st.text_input("Linha", placeholder="Ex: Linha 02")
+        turno = st.selectbox("Turno", TURNOS)
 
-        if faltando:
-            st.error(f"Preencha os campos obrigatórios: {', '.join(faltando)}")
-        elif nao_respondidos:
-            st.error("Todos os itens do checklist devem ser avaliados.")
+        st.write("📷 Foto da paleteira (opcional)")
+        metodo_foto = st.radio(
+            "Como registrar?",
+            ["Não anexar", "Tirar foto agora", "Anexar arquivo"],
+            horizontal=True,
+            key="equip_metodo_foto",
+        )
+        foto_geral = None
+        if metodo_foto == "Tirar foto agora":
+            foto_geral = st.camera_input("Aponte a câmera para a paleteira", key="cam_geral")
+        elif metodo_foto == "Anexar arquivo":
+            foto_geral = st.file_uploader(
+                "Escolha uma foto ou vídeo", type=TIPOS_MIDIA, key="up_geral"
+            )
+
+        comecar = st.form_submit_button(
+            "Começar checklist →", use_container_width=True, type="primary"
+        )
+
+    if comecar:
+        if not linha.strip():
+            st.error("Informe a linha.")
         else:
-            itens_ruim = [k for k, v in dados["respostas"].items() if v == "Ruim"]
+            st.session_state["colab_predio"] = predio
+            st.session_state["colab_linha"] = linha.strip()
+            st.session_state["colab_turno"] = turno
+            st.session_state["colab_foto_geral_path"] = salvar_arquivo(foto_geral)
+            st.session_state["colab_idx"] = 0
+            st.session_state["colab_respostas"] = {}
+            st.session_state["colab_problemas"] = {}
+            st.session_state["colab_tela"] = "item"
+            st.rerun()
 
-            st.divider()
-            st.subheader("📷 Foto da paleteira (opcional)")
-            metodo_foto = st.radio(
-                "Como deseja registrar?",
-                ["Não anexar", "Tirar foto agora", "Anexar arquivo"],
-                horizontal=True,
-                key="metodo_foto_geral",
+    if ultimas:
+        st.divider()
+        st.subheader("Histórico recente")
+        for insp in ultimas:
+            emoji = "🟢" if insp["status_geral"] == "Apto" else "🔴"
+            data_fmt = datetime.fromisoformat(insp["data_hora"]).strftime("%d/%m/%Y %H:%M")
+            st.write(f"{emoji} {data_fmt} — {insp['status_geral']} · {insp['colaborador']}")
+
+
+def _tela_colab_item():
+    idx = st.session_state["colab_idx"]
+    total = len(ITENS_FLAT)
+    categoria, item = ITENS_FLAT[idx]
+
+    if idx > 0:
+        if st.button("← Voltar"):
+            st.session_state["colab_idx"] = idx - 1
+            st.rerun()
+
+    st.caption(f"Item {idx + 1} de {total} · {categoria} · {st.session_state['colab_matricula']}")
+    st.progress(idx / total)
+    st.title(item)
+
+    if st.button("✅ Excelente — sem desgaste", use_container_width=True, key=f"aval_exc_{idx}"):
+        st.session_state["colab_respostas"][idx] = "Excelente"
+        _avancar_ou_resumo(idx)
+        st.rerun()
+    if st.button("🟡 Bom — desgaste normal", use_container_width=True, key=f"aval_bom_{idx}"):
+        st.session_state["colab_respostas"][idx] = "Bom"
+        _avancar_ou_resumo(idx)
+        st.rerun()
+    if st.button(
+        "🔴 Ruim — abre foto e descrição",
+        use_container_width=True,
+        type="primary",
+        key=f"aval_ruim_{idx}",
+    ):
+        st.session_state["colab_respostas"][idx] = "Ruim"
+        st.session_state["colab_tela"] = "problema"
+        st.rerun()
+
+
+def _tela_colab_problema():
+    idx = st.session_state["colab_idx"]
+    categoria, item = ITENS_FLAT[idx]
+    chave_desc = f"desc_txt_{idx}"
+    st.session_state.setdefault(chave_desc, "")
+
+    st.error(f"⚠️ Problema encontrado — {item}")
+
+    st.write("📷 Foto do problema")
+    metodo = st.radio(
+        "Como registrar a foto?",
+        ["Tirar foto agora", "Anexar arquivo", "Sem foto"],
+        horizontal=True,
+        key=f"metodo_foto_problema_{idx}",
+    )
+    arquivo = None
+    if metodo == "Tirar foto agora":
+        arquivo = st.camera_input("Foto do problema", key=f"cam_problema_{idx}")
+    elif metodo == "Anexar arquivo":
+        arquivo = st.file_uploader(
+            "Selecione uma foto ou vídeo", type=TIPOS_MIDIA, key=f"up_problema_{idx}"
+        )
+
+    st.write("Causas comuns (toque para preencher)")
+    colunas = st.columns(3)
+    for i, causa in enumerate(CAUSAS_COMUNS):
+        with colunas[i % 3]:
+            if st.button(causa, key=f"causa_{idx}_{i}", use_container_width=True):
+                st.session_state[chave_desc] = causa
+                st.rerun()
+
+    descricao = st.text_area("Detalhe em uma frase *", key=chave_desc)
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        if st.button("← Voltar e reavaliar", use_container_width=True):
+            st.session_state["colab_respostas"].pop(idx, None)
+            st.session_state["colab_tela"] = "item"
+            st.rerun()
+    with col_b:
+        if st.button(
+            "Salvar e continuar →",
+            use_container_width=True,
+            type="primary",
+            disabled=not descricao.strip(),
+        ):
+            st.session_state["colab_problemas"][idx] = {
+                "descricao": descricao.strip(),
+                "arquivo_path": salvar_arquivo(arquivo),
+            }
+            _avancar_ou_resumo(idx)
+            st.rerun()
+
+
+def _tela_colab_resumo(usuario_logado):
+    matricula = st.session_state["colab_matricula"]
+    respostas = st.session_state["colab_respostas"]
+    tem_ruim = any(v == "Ruim" for v in respostas.values())
+    status = "🔴 Manutenção" if tem_ruim else "🟢 Apto"
+
+    st.title(f"{matricula} · {status}")
+    st.caption("Toque em um item para reabri-lo")
+
+    emojis = {"Excelente": "🟢", "Bom": "🟡", "Ruim": "🔴"}
+    for idx, (categoria, item) in enumerate(ITENS_FLAT):
+        avaliacao = respostas.get(idx, "—")
+        emoji = emojis.get(avaliacao, "⚪")
+        if st.button(f"{emoji} {item} — {avaliacao}", key=f"resumo_{idx}", use_container_width=True):
+            st.session_state["colab_idx"] = idx
+            st.session_state["colab_tela"] = "item"
+            st.rerun()
+
+    st.divider()
+    if st.button("✅ Enviar checklist", use_container_width=True, type="primary"):
+        itens_para_salvar = []
+        for idx, (categoria, item) in enumerate(ITENS_FLAT):
+            avaliacao = respostas.get(idx)
+            problema = st.session_state["colab_problemas"].get(idx, {})
+            itens_para_salvar.append(
+                {
+                    "categoria": categoria,
+                    "item": item,
+                    "avaliacao": avaliacao,
+                    "descricao_problema": problema.get("descricao"),
+                    "arquivo_path": problema.get("arquivo_path"),
+                }
             )
-            foto_geral = None
-            if metodo_foto == "Tirar foto agora":
-                foto_geral = st.camera_input("Aponte a câmera para a paleteira")
-            elif metodo_foto == "Anexar arquivo":
-                foto_geral = st.file_uploader(
-                    "Escolha uma foto ou vídeo",
-                    type=["jpg", "jpeg", "png", "mp4", "mov"],
-                    key="foto_geral_upload",
-                )
 
-            if itens_ruim:
-                st.divider()
-                st.warning("⚠️ Foi identificado um problema. Detalhe cada item abaixo.")
+        inserir_inspecao(
+            matricula,
+            st.session_state["colab_predio"],
+            st.session_state["colab_linha"],
+            st.session_state["colab_turno"],
+            usuario_logado["nome"],
+            itens_para_salvar,
+            foto_geral_path=st.session_state.get("colab_foto_geral_path"),
+        )
+        st.session_state["colab_status_final"] = status
+        st.session_state["colab_tela"] = "sucesso"
+        st.rerun()
 
-            evidencias = {}
-            for chave in itens_ruim:
-                categoria, item = chave.split("::")
-                with st.expander(f"🔴 {item} — Ruim", expanded=True):
-                    descricao = st.text_area(
-                        "Descrição do problema *", key=f"desc_{chave}"
-                    )
-                    foto = st.file_uploader(
-                        "📷 Anexar foto ou vídeo",
-                        type=["jpg", "jpeg", "png", "mp4", "mov"],
-                        key=f"foto_{chave}",
-                    )
-                    evidencias[chave] = {"descricao": descricao, "arquivo": foto}
 
-            descricoes_faltando = itens_ruim and any(
-                not evidencias[k]["descricao"] for k in itens_ruim
-            )
+def _tela_colab_sucesso():
+    status = st.session_state.get("colab_status_final", "")
+    st.title("✅ Checklist enviado!")
+    st.subheader(status)
 
-            if descricoes_faltando:
-                st.info("Preencha a descrição do problema para os itens marcados como Ruim.")
+    if "Manutenção" in status:
+        st.warning("🔔 Manutenção avisada — os itens reprovados foram registrados para o prédio.")
 
-            if st.button("✅ Finalizar e Enviar Checklist", use_container_width=True, disabled=bool(descricoes_faltando)):
-                itens_para_salvar = []
-                for chave, avaliacao in dados["respostas"].items():
-                    categoria, item = chave.split("::")
-                    registro = {
-                        "categoria": categoria,
-                        "item": item,
-                        "avaliacao": avaliacao,
-                        "descricao_problema": None,
-                        "arquivo_path": None,
-                    }
-                    if avaliacao == "Ruim":
-                        ev = evidencias.get(chave, {})
-                        registro["descricao_problema"] = ev.get("descricao")
-                        registro["arquivo_path"] = salvar_arquivo(ev.get("arquivo"))
-                    itens_para_salvar.append(registro)
-
-                inserir_inspecao(
-                    dados["matricula"],
-                    dados["predio"],
-                    dados["linha"],
-                    dados["turno"],
-                    dados["colaborador"],
-                    itens_para_salvar,
-                    foto_geral_path=salvar_arquivo(foto_geral),
-                )
-                status_final = "🔴 Manutenção" if itens_ruim else "🟢 Apto"
-                st.success(f"Checklist enviado com sucesso! Status da paleteira: {status_final}")
-                del st.session_state["dados_gerais"]
-                st.balloons()
+    if st.button("Inspecionar outra paleteira", use_container_width=True, type="primary"):
+        _limpar_estado_colaborador()
+        st.session_state["colab_tela"] = "home"
+        st.rerun()
+    if st.button("Voltar ao início", use_container_width=True):
+        _limpar_estado_colaborador()
+        st.session_state["colab_tela"] = "home"
+        st.rerun()
 
 
 def tela_gestao():
     st.title("📊 Painel de Gestão — Paleteiras")
 
     status_rows = listar_status_atual()
+
+    if status_rows:
+        total_aptas = sum(1 for r in status_rows if r["status_geral"] == "Apto")
+        total_manutencao = sum(1 for r in status_rows if r["status_geral"] == "Manutenção")
+        col_a, col_b, col_c = st.columns(3)
+        col_a.metric("Aptas", total_aptas)
+        col_b.metric("Manutenção", total_manutencao)
+        col_c.metric("Total de paleteiras", len(status_rows))
+        st.divider()
+
     if status_rows:
         st.subheader("Status Atual das Paleteiras")
         tabela = [
@@ -457,7 +644,7 @@ else:
     st.sidebar.caption(f"Papel: {usuario_logado['papel'].capitalize()}")
     if st.sidebar.button("Sair"):
         del st.session_state["usuario_logado"]
-        st.session_state.pop("dados_gerais", None)
+        _limpar_estado_colaborador()
         st.rerun()
 
     if usuario_logado["papel"] in ("gestor", "admin"):

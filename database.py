@@ -206,11 +206,15 @@ def listar_inspecoes(filtros=None):
         query = query.eq("matricula", filtros["matricula"])
     if filtros.get("turno"):
         query = query.eq("turno", filtros["turno"])
+    if filtros.get("colaborador"):
+        query = query.eq("colaborador", filtros["colaborador"])
     if filtros.get("data"):
         query = query.like("data_hora", f"{filtros['data']}%")
     if filtros.get("apenas_problemas"):
         query = query.eq("status_geral", "Manutenção")
     query = query.order("data_hora", desc=True)
+    if filtros.get("limite"):
+        query = query.limit(filtros["limite"])
     return query.execute().data
 
 
