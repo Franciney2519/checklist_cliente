@@ -266,7 +266,7 @@ def tela_admin():
                 novo_login = st.text_input("Login")
                 novo_nome = st.text_input("Nome completo")
             with col2:
-                novo_papel = st.selectbox("Papel", ["colaborador", "gestor", "admin"])
+                novo_papel = st.selectbox("Papel", ["colaborador", "gestor"])
                 nova_senha_cad = st.text_input("Senha inicial", type="password")
             criar = st.form_submit_button("Cadastrar usuário")
         if criar:
@@ -340,7 +340,7 @@ else:
         st.session_state.pop("dados_gerais", None)
         st.rerun()
 
-    if usuario_logado["papel"] == "admin":
+    if usuario_logado["papel"] in ("gestor", "admin"):
         pagina = st.sidebar.radio(
             "Navegação", ["📋 Novo Checklist", "📊 Painel de Gestão", "🛡️ Administração"]
         )
@@ -350,12 +350,6 @@ else:
             tela_gestao()
         else:
             tela_admin()
-    elif usuario_logado["papel"] == "gestor":
-        pagina = st.sidebar.radio("Navegação", ["📋 Novo Checklist", "📊 Painel de Gestão"])
-        if pagina == "📋 Novo Checklist":
-            tela_colaborador()
-        else:
-            tela_gestao()
     else:
         tela_colaborador()
 
