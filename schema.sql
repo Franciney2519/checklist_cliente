@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     id SERIAL PRIMARY KEY,
     usuario TEXT NOT NULL UNIQUE,
     nome TEXT NOT NULL,
+    matricula TEXT,
     papel TEXT NOT NULL CHECK (papel IN ('colaborador', 'gestor', 'admin')),
     salt TEXT NOT NULL,
     senha_hash TEXT NOT NULL,
@@ -18,7 +19,8 @@ CREATE TABLE IF NOT EXISTS inspecoes (
     turno TEXT NOT NULL,
     colaborador TEXT NOT NULL,
     data_hora TEXT NOT NULL,
-    status_geral TEXT NOT NULL
+    status_geral TEXT NOT NULL,
+    foto_geral_path TEXT
 );
 
 CREATE TABLE IF NOT EXISTS itens_inspecao (

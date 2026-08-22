@@ -3,11 +3,18 @@ import hashlib
 import os
 import secrets
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from supabase import Client, create_client
 
 load_dotenv()
+
+FUSO_MANAUS = ZoneInfo("America/Manaus")
+
+
+def agora_manaus():
+    return datetime.now(FUSO_MANAUS)
 
 
 def _get_config(chave):
@@ -74,7 +81,7 @@ def _hash_senha(senha, salt):
     return hashlib.pbkdf2_hmac("sha256", senha.encode(), bytes.fromhex(salt), 100_000).hex()
 
 
-def criar_usuario(usuario, nome, senha, papel):
+def criar_usuario(usuario, nome, senha, papel, matricula=None):
     salt = secrets.token_hex(16)
     senha_hash = _hash_senha(senha, salt)
     client = get_client()
@@ -82,6 +89,7 @@ def criar_usuario(usuario, nome, senha, papel):
         {
             "usuario": usuario,
             "nome": nome,
+            "matricula": matricula,
             "papel": papel,
             "salt": salt,
             "senha_hash": senha_hash,
@@ -100,14 +108,19 @@ def autenticar(usuario, senha):
         return "bloqueado"
     if _hash_senha(senha, row["salt"]) != row["senha_hash"]:
         return None
-    return {"usuario": row["usuario"], "nome": row["nome"], "papel": row["papel"]}
+    return {
+        "usuario": row["usuario"],
+        "nome": row["nome"],
+        "papel": row["papel"],
+        "matricula": row.get("matricula"),
+    }
 
 
 def listar_usuarios():
     client = get_client()
     resultado = (
         client.table("usuarios")
-        .select("id, usuario, nome, papel, ativo")
+        .select("id, usuario, nome, matricula, papel, ativo")
         .order("papel")
         .order("nome")
         .execute()
@@ -129,7 +142,7 @@ def definir_status_usuario(usuario_id, ativo):
     client.table("usuarios").update({"ativo": 1 if ativo else 0}).eq("id", usuario_id).execute()
 
 
-def inserir_inspecao(matricula, predio, linha, turno, colaborador, itens):
+def inserir_inspecao(matricula, predio, linha, turno, colaborador, itens, foto_geral_path=None):
     """itens: lista de dicts com categoria, item, avaliacao, descricao_problema, arquivo_path"""
     status_geral = "Manutenção" if any(i["avaliacao"] == "Ruim" for i in itens) else "Apto"
     client = get_client()
@@ -142,8 +155,9 @@ def inserir_inspecao(matricula, predio, linha, turno, colaborador, itens):
                 "linha": linha,
                 "turno": turno,
                 "colaborador": colaborador,
-                "data_hora": datetime.now().isoformat(),
+                "data_hora": agora_manaus().isoformat(),
                 "status_geral": status_geral,
+                "foto_geral_path": foto_geral_path,
             }
         )
         .execute()

@@ -6,9 +6,11 @@ from datetime import date, datetime
 from pathlib import Path
 
 import streamlit as st
+from openpyxl import Workbook
 
 from database import (
     ITENS_CHECKLIST,
+    agora_manaus,
     autenticar,
     criar_usuario,
     definir_status_usuario,
@@ -127,7 +129,11 @@ def tela_colaborador():
         with col2:
             colaborador = st.text_input("Colaborador responsável *", value=usuario_logado["nome"])
             turno = st.selectbox("Turno *", TURNOS)
-            st.text_input("Data/Hora", value=datetime.now().strftime("%d/%m/%Y %H:%M"), disabled=True)
+            st.text_input(
+                "Data/Hora (Manaus/AM)",
+                value=agora_manaus().strftime("%d/%m/%Y %H:%M"),
+                disabled=True,
+            )
 
         st.divider()
         st.subheader("Itens de Inspeção")
@@ -175,7 +181,26 @@ def tela_colaborador():
         else:
             itens_ruim = [k for k, v in dados["respostas"].items() if v == "Ruim"]
 
+            st.divider()
+            st.subheader("📷 Foto da paleteira (opcional)")
+            metodo_foto = st.radio(
+                "Como deseja registrar?",
+                ["Não anexar", "Tirar foto agora", "Anexar arquivo"],
+                horizontal=True,
+                key="metodo_foto_geral",
+            )
+            foto_geral = None
+            if metodo_foto == "Tirar foto agora":
+                foto_geral = st.camera_input("Aponte a câmera para a paleteira")
+            elif metodo_foto == "Anexar arquivo":
+                foto_geral = st.file_uploader(
+                    "Escolha uma foto ou vídeo",
+                    type=["jpg", "jpeg", "png", "mp4", "mov"],
+                    key="foto_geral_upload",
+                )
+
             if itens_ruim:
+                st.divider()
                 st.warning("⚠️ Foi identificado um problema. Detalhe cada item abaixo.")
 
             evidencias = {}
@@ -223,6 +248,7 @@ def tela_colaborador():
                     dados["turno"],
                     dados["colaborador"],
                     itens_para_salvar,
+                    foto_geral_path=salvar_arquivo(foto_geral),
                 )
                 status_final = "🔴 Manutenção" if itens_ruim else "🟢 Apto"
                 st.success(f"Checklist enviado com sucesso! Status da paleteira: {status_final}")
@@ -287,6 +313,12 @@ def tela_gestao():
             with st.expander(titulo):
                 st.write(f"**Colaborador:** {insp['colaborador']}")
                 st.write(f"**Turno:** {insp['turno']}")
+                if insp.get("foto_geral_path"):
+                    caminho_geral = Path(__file__).parent / insp["foto_geral_path"]
+                    if caminho_geral.suffix.lower() in [".jpg", ".jpeg", ".png"]:
+                        st.image(str(caminho_geral), width=300, caption="Foto da paleteira")
+                    elif caminho_geral.suffix.lower() in [".mp4", ".mov"]:
+                        st.video(str(caminho_geral))
                 itens = itens_da_inspecao(insp["id"])
                 for item in itens:
                     emoji = {"Excelente": "🟢", "Bom": "🟡", "Ruim": "🔴"}[item["avaliacao"]]
@@ -301,6 +333,53 @@ def tela_gestao():
                             elif caminho.suffix.lower() in [".mp4", ".mov"]:
                                 st.video(str(caminho))
 
+    st.divider()
+    botoes_relatorio()
+
+
+def botoes_relatorio():
+    st.subheader("Exportar relatório de inspeções")
+    dados = relatorio_completo()
+    if not dados:
+        st.info("Nenhuma inspeção registrada ainda.")
+        return
+
+    campos = list(dados[0].keys())
+    nome_base = f"relatorio_inspecoes_{date.today().isoformat()}"
+
+    col1, col2 = st.columns(2)
+    with col1:
+        buffer_csv = io.StringIO()
+        writer = csv.DictWriter(buffer_csv, fieldnames=campos)
+        writer.writeheader()
+        for linha in dados:
+            writer.writerow(dict(linha))
+        st.download_button(
+            "📥 Baixar CSV",
+            data=buffer_csv.getvalue().encode("utf-8-sig"),
+            file_name=f"{nome_base}.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    with col2:
+        workbook = Workbook()
+        planilha = workbook.active
+        planilha.title = "Inspeções"
+        planilha.append(campos)
+        for linha in dados:
+            planilha.append([linha.get(campo) for campo in campos])
+        buffer_xlsx = io.BytesIO()
+        workbook.save(buffer_xlsx)
+        st.download_button(
+            "📥 Baixar Excel",
+            data=buffer_xlsx.getvalue(),
+            file_name=f"{nome_base}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+        )
+
+    st.caption(f"{len(dados)} registros de itens de inspeção disponíveis.")
+
 
 def tela_admin():
     st.title("🛡️ Administração")
@@ -314,6 +393,7 @@ def tela_admin():
             with col1:
                 novo_login = st.text_input("Login")
                 novo_nome = st.text_input("Nome completo")
+                nova_matricula = st.text_input("Matrícula do colaborador")
             with col2:
                 novo_papel = st.selectbox("Papel", ["colaborador", "gestor"])
                 nova_senha_cad = st.text_input("Senha inicial", type="password")
@@ -323,7 +403,13 @@ def tela_admin():
                 st.error("Preencha login, nome e senha.")
             else:
                 try:
-                    criar_usuario(novo_login.strip(), novo_nome.strip(), nova_senha_cad, novo_papel)
+                    criar_usuario(
+                        novo_login.strip(),
+                        novo_nome.strip(),
+                        nova_senha_cad,
+                        novo_papel,
+                        matricula=nova_matricula.strip() or None,
+                    )
                     st.success(f"Usuário '{novo_login}' cadastrado.")
                     st.rerun()
                 except Exception:
@@ -334,7 +420,10 @@ def tela_admin():
         usuarios = listar_usuarios()
         for u in usuarios:
             status_txt = "🟢 Ativo" if u["ativo"] else "🔴 Bloqueado"
-            with st.expander(f"{u['nome']} — {u['usuario']} ({u['papel']}) — {status_txt}"):
+            matricula_txt = f" — Matrícula {u['matricula']}" if u.get("matricula") else ""
+            with st.expander(
+                f"{u['nome']} — {u['usuario']} ({u['papel']}){matricula_txt} — {status_txt}"
+            ):
                 col1, col2, col3 = st.columns(3)
                 with col1:
                     nova_senha = st.text_input(
@@ -357,25 +446,7 @@ def tela_admin():
                             st.rerun()
 
     with aba_relatorios:
-        st.subheader("Exportar relatório de inspeções")
-        dados = relatorio_completo()
-        if not dados:
-            st.info("Nenhuma inspeção registrada ainda.")
-        else:
-            buffer = io.StringIO()
-            campos = list(dados[0].keys())
-            writer = csv.DictWriter(buffer, fieldnames=campos)
-            writer.writeheader()
-            for linha in dados:
-                writer.writerow(dict(linha))
-            st.download_button(
-                "📥 Baixar relatório (CSV)",
-                data=buffer.getvalue().encode("utf-8-sig"),
-                file_name=f"relatorio_inspecoes_{date.today().isoformat()}.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
-            st.caption(f"{len(dados)} registros de itens de inspeção disponíveis.")
+        botoes_relatorio()
 
 
 if "usuario_logado" not in st.session_state:
@@ -390,12 +461,8 @@ else:
         st.rerun()
 
     if usuario_logado["papel"] in ("gestor", "admin"):
-        pagina = st.sidebar.radio(
-            "Navegação", ["📋 Novo Checklist", "📊 Painel de Gestão", "🛡️ Administração"]
-        )
-        if pagina == "📋 Novo Checklist":
-            tela_colaborador()
-        elif pagina == "📊 Painel de Gestão":
+        pagina = st.sidebar.radio("Navegação", ["📊 Painel de Gestão", "🛡️ Administração"])
+        if pagina == "📊 Painel de Gestão":
             tela_gestao()
         else:
             tela_admin()
