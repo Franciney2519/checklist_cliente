@@ -9,8 +9,21 @@ from supabase import Client, create_client
 
 load_dotenv()
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+
+def _get_config(chave):
+    valor = os.environ.get(chave)
+    if valor:
+        return valor
+    try:
+        import streamlit as st
+
+        return st.secrets.get(chave)
+    except Exception:
+        return None
+
+
+SUPABASE_URL = _get_config("SUPABASE_URL")
+SUPABASE_KEY = _get_config("SUPABASE_KEY")
 
 ITENS_CHECKLIST = {
     "Estrutura": [
